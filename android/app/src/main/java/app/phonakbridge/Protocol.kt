@@ -214,17 +214,19 @@ object Protocol {
     )
 
     /** Payloads to switch program, in the batches myPhonak sends to each aid. */
-    fun programWrites(program: Int, counter: Int): List<List<ByteArray>> {
+    fun programWrites(program: Int, counter: Int, terra: Boolean = false): List<List<ByteArray>> {
         if (program == PROGRAM_AUTOMATIC) {
             return listOf(listOf(writePayload(PARAM_AUTOMATIC, ByteArray(0)),
                 writePayload(PARAM_SET_PROGRAM, ByteArray(2))))
         }
-        if (program in FITTED_PROGRAMS) {
+        if (!terra && program in FITTED_PROGRAMS) {
             return listOf(listOf(writePayload(PARAM_SET_PROGRAM, byteArrayOf(0, program.toByte()))))
         }
         // Programs created in the app are first put in a slot, inside a settings session.
-        val slot = writePayload(PARAM_PROGRAM_SLOT,
-            byteArrayOf(0, 1, program.toByte()) + ByteArray(13) { 0xFF.toByte() })
+        val slotValue = if (terra)
+            byteArrayOf(0, program.toByte()) + ByteArray(14) { 0xFF.toByte() }
+        else byteArrayOf(0, 1, program.toByte()) + ByteArray(13) { 0xFF.toByte() }
+        val slot = writePayload(PARAM_PROGRAM_SLOT, slotValue)
         val writes = settingsWrites(PARAM_SET_PROGRAM, byteArrayOf(0, program.toByte()),
             counter and 0xFFFF, listOf(slot))
         return listOf(writes.subList(0, 3), writes.subList(3, 5), writes.subList(5, writes.size))

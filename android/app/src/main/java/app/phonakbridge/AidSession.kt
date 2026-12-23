@@ -65,6 +65,7 @@ class AidSession(private val link: GattLink, private val scope: CoroutineScope) 
         private set
     lateinit var identity: P.Identity
         private set
+    private var terra = false
 
     /**
      * Android hands every app on the link the aid's notifications. When myPhonak
@@ -139,11 +140,19 @@ class AidSession(private val link: GattLink, private val scope: CoroutineScope) 
             throw AidException("Hearing aid refused the session (status ${identify.first})")
         }
         identity = P.parseIdentity(identify.second)
+        // Terra+ identifies itself with this model code in the identify reply.
+        terra = String(identify.second, Charsets.US_ASCII).contains("067-1570")
         // Like myPhonak, subscribe to the aid's change events. Without it the aid
         // accepted only the first change of a session and answered every later
         // one with status 1 (reported 2026-12-18); myPhonak, subscribed, made
         // seven changes in one session without a single rejection.
-        val (subscribe) = request(listOf(P.OP_SUBSCRIBE to P.subscribePayload(P.SUBSCRIBED_PARAMS)))
+        if (terra) {
+            request(listOf(P.OP_SUBSCRIBE to P.subscribePayload(listOf(0x6F, 0x70))))
+            request(listOf(P.OP_READ to (P.u16(0x24) + P.u16(0x70) + P.u16(0x6F))))
+        }
+        val subscription = if (terra) listOf(0x2B, 0x2D, 0x33, 0x3D, 0x45, 0x6F, 0x70)
+            else P.SUBSCRIBED_PARAMS
+        val (subscribe) = request(listOf(P.OP_SUBSCRIBE to P.subscribePayload(subscription)))
         if (subscribe.first != P.STATUS_OK) Log.w(TAG, "Subscribe refused (status ${subscribe.first})")
         alive = true
         keepalive = scope.launch { keepAlive() }
@@ -214,6 +223,20 @@ class AidSession(private val link: GattLink, private val scope: CoroutineScope) 
             }
         }
 
+        if (terra) {
+            // Terra accepts the grouped read used by myPhonak. Its reply contains
+            // one byte per parameter in this order.
+            val params = listOf(0x2B, 0x33, 0x45, 0x3D, 0x2D)
+            val (reply) = request(listOf(P.OP_READ to params.fold(ByteArray(0)) { a, p -> a + P.u16(p) }))
+            if (reply.first != P.STATUS_OK || reply.second.size < 3)
+                throw AidException("Terra parameter read rejected (status ${reply.first})")
+            aid.put("model_profile", "terra")
+            aid.put("program", P.u8(reply.second, 0))
+            aid.put("volume", P.signed(P.u8(reply.second, 1)))
+            aid.put("muted", P.u8(reply.second, 2) != 0)
+            return aid
+        }
+
         val params = listOf(P.PARAM_BATTERY, P.PARAM_PROGRAM, P.PARAM_VOLUME, P.PARAM_MUTED,
             P.PARAM_AUTO_ON, P.PARAM_TAP_CONTROL)
         val replies = request(
@@ -253,6 +276,8 @@ class AidSession(private val link: GattLink, private val scope: CoroutineScope) 
 
     /** Carry out one Home Assistant command on this aid. */
     suspend fun run(command: Command) {
+        if (terra && command.action !in setOf("refresh", "volume", "program"))
+            throw AidException("This action has not been verified on Terra+")
         when (command.action) {
             "refresh" -> Unit // the read after the commands does it
             "volume" -> {
@@ -265,10 +290,15 @@ class AidSession(private val link: GattLink, private val scope: CoroutineScope) 
             }
             "program" -> {
                 val program = (command.value as? Number)?.toInt() ?: throw AidException("No program given")
-                val (counterReply) = request(listOf(P.OP_READ to P.readPayload(P.PARAM_CHANGE_COUNTER)))
+                if (terra && program !in setOf(0x00, 0x1C, 0x1D, 0x1E, 0x1F, 0x20))
+                    throw AidException("Program is not verified for Terra+")
+                val counterParams = if (terra) P.u16(0x6F) + P.u16(0x70) else P.readPayload(P.PARAM_CHANGE_COUNTER)
+                val (counterReply) = request(listOf(P.OP_READ to counterParams))
+                if (terra && (counterReply.first != P.STATUS_OK || counterReply.second.size < 2))
+                    throw AidException("Could not read Terra change counter")
                 val counter = if (counterReply.first == P.STATUS_OK && counterReply.second.size >= 2)
                     P.le16(counterReply.second, 0) else 0
-                for (batch in P.programWrites(program, counter)) write(batch)
+                for (batch in P.programWrites(program, counter, terra)) write(batch)
             }
             "mute" -> {
                 val audible = if (flag(command)) 0 else 1

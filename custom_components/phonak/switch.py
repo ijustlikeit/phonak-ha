@@ -81,6 +81,10 @@ class PhonakSwitch(PhonakEntity, SwitchEntity):
         self._attribute = ACTION_ATTRIBUTES[description.key]
 
     @property
+    def available(self) -> bool:
+        return super().available and self.aid is not None and self.aid.model_profile != "terra"
+
+    @property
     def is_on(self) -> bool | None:
         data = self.aid
         return getattr(data, self._attribute) if data else None

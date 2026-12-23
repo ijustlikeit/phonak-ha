@@ -62,6 +62,22 @@ class ProtocolTest {
     }
 
     @Test
+    fun terraProgramWrites() {
+        assertEquals(
+            listOf(
+                listOf("21 00 01 01", "23 00 00", "25 00 00 01 00 00 00"),
+                listOf("16 01 00 1d" + " ff".repeat(14), "b0 00 00 1d"),
+                listOf("25 00 02 00 00 00 00", "23 00 01", "21 00 00 01"),
+            ),
+            P.programWrites(0x1d, 1, terra = true).map { batch -> batch.map { it.toHex() } },
+        )
+        assertEquals(
+            listOf(listOf("a6 00", "b0 00 00 00")),
+            P.programWrites(0x00, 1, terra = true).map { batch -> batch.map { it.toHex() } },
+        )
+    }
+
+    @Test
     fun settingsAndVolume() {
         assertEquals(
             listOf("25 00 00 00 00 00 00", "92 00 00"),

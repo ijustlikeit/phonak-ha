@@ -87,3 +87,26 @@ after confirming the range, e.g. from a myPhonak capture at the slider's ends.
 Phone: Developer options → Enable Bluetooth HCI snoop log, toggle Bluetooth,
 use myPhonak, then `adb bugreport x.zip`; the log is `FS/data/log/bt/btsnoop_hci.log`.
 Decode with `py -3.14 tools/sonova_decode.py <log>` (timestamps are phone local time).
+
+## Terra+ RIC-312 observations
+
+On one pair reporting model code `067-1570`, the stock subscription including
+the battery parameter was refused with status 25. A subscription to the change
+counters followed by the Terra parameter list succeeded. The bridge uses the
+same initialization order as myPhonak for this profile.
+
+The active program, volume and mute state can be read in one request with
+parameters `2b 00 33 00 45 00 3d 00 2d 00`. Individual reads returned status 1
+in the tested session. The change counter read groups `6f 00 70 00`.
+
+The program slot on this pair used `00 <program>` followed by fourteen
+`ff` bytes. The existing settings transaction and set-program write are used
+around the slot. Volume uses the existing per-ear write. A decrease of one
+step and restoration, and switching between two programs on both aids, were
+verified through Home Assistant. One transient GATT disconnection occurred
+during testing and a retry succeeded.
+
+Program IDs and names can depend on fitting. The Terra profile exposes only
+IDs observed on the tested pair, with neutral names for custom programs.
+Battery, mute writes, auto-on, tap control and streaming writes remain
+unverified for this profile and are not enabled.
