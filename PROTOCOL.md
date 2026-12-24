@@ -108,5 +108,7 @@ during testing and a retry succeeded.
 
 Program IDs and names can depend on fitting. The Terra profile exposes only
 IDs observed on the tested pair, with neutral names for custom programs.
-Battery, mute writes, auto-on, tap control and streaming writes remain
-unverified for this profile and are not enabled.
+Mute uses the existing audible write (0x00b6). On the tested pair, enabling
+the write in bridge 0.1.6 allowed both aids to mute and unmute through HA.
+This is a single-pair observation; other firmware remains untested. Battery,
+auto-on, tap control and streaming writes remain unverified and are not enabled.

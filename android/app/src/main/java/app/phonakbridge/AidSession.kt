@@ -276,7 +276,7 @@ class AidSession(private val link: GattLink, private val scope: CoroutineScope) 
 
     /** Carry out one Home Assistant command on this aid. */
     suspend fun run(command: Command) {
-        if (terra && command.action !in setOf("refresh", "volume", "program"))
+        if (terra && command.action !in setOf("refresh", "volume", "program", "mute"))
             throw AidException("This action has not been verified on Terra+")
         when (command.action) {
             "refresh" -> Unit // the read after the commands does it

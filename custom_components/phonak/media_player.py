@@ -87,13 +87,6 @@ class PhonakMediaPlayer(CoordinatorEntity[PhonakCoordinator], MediaPlayerEntity)
         return bool(self._aids())
 
     @property
-    def supported_features(self) -> MediaPlayerEntityFeature:
-        features = self._attr_supported_features
-        if any(aid.model_profile == "terra" for aid in self._aids()):
-            features &= ~MediaPlayerEntityFeature.VOLUME_MUTE
-        return features
-
-    @property
     def state(self) -> MediaPlayerState | None:
         return MediaPlayerState.ON if self._aids() else None
 
