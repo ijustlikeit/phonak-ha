@@ -52,6 +52,14 @@ object Protocol {
     const val PARAM_PROGRAM_SLOT = 0x0116 // write before an app program: 00 01 id ff*13
     const val PARAM_AUTOMATIC = 0x00A6 // empty write before switching back to Automatic
     const val PARAM_CHANGE_COUNTER = 0x006F // u16, bumped by the aid after every settings change
+    // Additional values observed in myPhonak's Terra initialization. The meaning
+    // of 0x24 and 0x70 is not yet verified.
+    const val PARAM_OPEN_READ_24 = 0x0024
+    const val PARAM_CHANGE_COUNTER_COMPANION = 0x0070
+    val TERRA_SUBSCRIBED_PARAMS = listOf(PARAM_PROGRAM, 0x002D, PARAM_VOLUME, 0x003D,
+        PARAM_MUTED, PARAM_CHANGE_COUNTER, PARAM_CHANGE_COUNTER_COMPANION)
+    // The grouped reply is interpreted as one byte per requested parameter.
+    val TERRA_GROUPED_READ_PARAMS = listOf(PARAM_PROGRAM, PARAM_VOLUME, PARAM_MUTED, 0x003D, 0x002D)
     const val PARAM_SET_AUDIBLE = 0x00B6 // write: 01, 1 = unmuted / 0 = muted
     const val PARAM_AUTO_ON = 0x0092 // settings: u8 0/1
     const val PARAM_TAP_CONTROL = 0x00FC // settings: u8 0/1, side (1 = left, 2 = right)
@@ -214,21 +222,21 @@ object Protocol {
     )
 
     /** Payloads to switch program, in the batches myPhonak sends to each aid. */
-    fun programWrites(program: Int, counter: Int, terra: Boolean = false): List<List<ByteArray>> {
+    fun programWrites(program: Int, counter: Int?, format: ProgramFormat = ProgramFormat.STANDARD): List<List<ByteArray>> {
         if (program == PROGRAM_AUTOMATIC) {
             return listOf(listOf(writePayload(PARAM_AUTOMATIC, ByteArray(0)),
                 writePayload(PARAM_SET_PROGRAM, ByteArray(2))))
         }
-        if (!terra && program in FITTED_PROGRAMS) {
+        if (format == ProgramFormat.STANDARD && program in FITTED_PROGRAMS) {
             return listOf(listOf(writePayload(PARAM_SET_PROGRAM, byteArrayOf(0, program.toByte()))))
         }
         // Programs created in the app are first put in a slot, inside a settings session.
-        val slotValue = if (terra)
+        val slotValue = if (format == ProgramFormat.COMPACT_SLOT)
             byteArrayOf(0, program.toByte()) + ByteArray(14) { 0xFF.toByte() }
         else byteArrayOf(0, 1, program.toByte()) + ByteArray(13) { 0xFF.toByte() }
         val slot = writePayload(PARAM_PROGRAM_SLOT, slotValue)
         val writes = settingsWrites(PARAM_SET_PROGRAM, byteArrayOf(0, program.toByte()),
-            counter and 0xFFFF, listOf(slot))
+            requireNotNull(counter) and 0xFFFF, listOf(slot))
         return listOf(writes.subList(0, 3), writes.subList(3, 5), writes.subList(5, writes.size))
     }
 

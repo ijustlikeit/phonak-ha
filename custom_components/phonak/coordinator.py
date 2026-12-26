@@ -55,6 +55,7 @@ class AidState:
     serial: str | None = None
     manufacturer: str | None = None
     model: str | None = None
+    model_code: str | None = None
     firmware: str | None = None
     model_profile: str | None = None
     battery: int | None = None
@@ -216,7 +217,7 @@ class PhonakCoordinator(DataUpdateCoordinator[dict[str, AidState]]):
                 ACTION_ATTRIBUTES.get(c.action) == key and side in c.sides for c in self._queue
             )
         }
-        for key in ("address", "serial", "manufacturer", "model", "firmware", "model_profile"):
+        for key in ("address", "serial", "manufacturer", "model", "model_code", "firmware", "model_profile"):
             if values.get(key):
                 setattr(aid, key, str(values[key]))
         for key in ("battery", "program", "volume"):

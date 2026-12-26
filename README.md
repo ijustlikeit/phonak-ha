@@ -113,6 +113,20 @@ Its links come back as soon as you open it again.
 **Note:** Do not open or use the myPhonak app while using this integration;
 I've had loss of connection and issues reconnecting.
 
+## Device profiles
+
+The bridge selects a profile once per connection from the Bluetooth Device
+Information Service's Model Number. The default profile retains the original
+protocol behavior. The experimental Terra+ profile currently matches model
+code 067-1570 and was tested on one Terra+ RIC-312 fitting. It uses the
+observed subscription, grouped reads and program writes. Program and mute
+changes are read back per ear and retried once if needed. The last-update
+sensor exposes model_code and model_profile for diagnostics.
+
+Program IDs depend on the fitting. Terra IDs are listed in
+TERRA_PROGRAM_NAMES in custom_components/phonak/const.py. The bridge does
+not maintain a separate list of allowed program IDs.
+
 ## Known limitations
 - Program names live in the myPhonak app, not in the aids. The integration
   knows the ids of one fitting (Automatic, Speech in loud noise, Restaurant,

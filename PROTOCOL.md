@@ -112,3 +112,15 @@ Mute uses the existing audible write (0x00b6). On the tested pair, enabling
 the write in bridge 0.1.6 allowed both aids to mute and unmute through HA.
 This is a single-pair observation; other firmware remains untested. Battery,
 auto-on, tap control and streaming writes remain unverified and are not enabled.
+
+### Profile selection and grouped reads
+
+The bridge selects the profile from the DIS Model Number once per session.
+For the tested Terra+ code 067-1570, it first subscribes to 0x006F and 0x0070,
+then reads 0x0024, 0x0070 and 0x006F. The meaning of 0x0024 and the role of
+0x0070 remain unverified. These requests reproduce the observed myPhonak
+initialization. The Terra grouped parameter reply is interpreted as one byte
+per requested parameter in order (program, volume, mute, then two other
+parameters). The default profile keeps its individual reads and original
+subscription. Program IDs are supplied by the integration and can differ by
+fitting.

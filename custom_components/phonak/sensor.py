@@ -74,6 +74,13 @@ class PhonakSensor(PhonakEntity, SensorEntity):
     def extra_state_attributes(self) -> dict[str, str] | None:
         # Why the phone couldn't read the aid last time (values are from earlier).
         data = self.aid
-        if self.entity_description.key == "last_update" and data and data.error:
-            return {"last_error": data.error}
+        if self.entity_description.key == "last_update" and data:
+            attributes = {}
+            if data.error:
+                attributes["last_error"] = data.error
+            if data.model_code:
+                attributes["model_code"] = data.model_code
+            if data.model_profile:
+                attributes["model_profile"] = data.model_profile
+            return attributes or None
         return None

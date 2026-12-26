@@ -69,11 +69,11 @@ class ProtocolTest {
                 listOf("16 01 00 1d" + " ff".repeat(14), "b0 00 00 1d"),
                 listOf("25 00 02 00 00 00 00", "23 00 01", "21 00 00 01"),
             ),
-            P.programWrites(0x1d, 1, terra = true).map { batch -> batch.map { it.toHex() } },
+            P.programWrites(0x1d, 1, format = ProgramFormat.COMPACT_SLOT).map { batch -> batch.map { it.toHex() } },
         )
         assertEquals(
             listOf(listOf("a6 00", "b0 00 00 00")),
-            P.programWrites(0x00, 1, terra = true).map { batch -> batch.map { it.toHex() } },
+            P.programWrites(0x00, 1, format = ProgramFormat.COMPACT_SLOT).map { batch -> batch.map { it.toHex() } },
         )
     }
 
