@@ -30,7 +30,7 @@ from .const import (
     SIDES,
 )
 from .coordinator import AidState, Command, PhonakConfigEntry, PhonakCoordinator
-from .select import BY_NAME, SELECTABLE, program_name
+from .select import program_name, selectable_programs
 
 STEPS = MAX_VOLUME - MIN_VOLUME
 
@@ -107,12 +107,17 @@ class PhonakMediaPlayer(CoordinatorEntity[PhonakCoordinator], MediaPlayerEntity)
     def source(self) -> str | None:
         for aid in self._aids():
             if aid.program is not None:
-                return program_name(aid.program)
+                return program_name(aid.program, aid.model_profile)
         return None
 
     @property
+    def _programs(self) -> dict[int, str]:
+        aids = self._aids()
+        return selectable_programs(aids[0].model_profile if aids else None)
+
+    @property
     def source_list(self) -> list[str]:
-        sources = list(SELECTABLE.values())
+        sources = list(self._programs.values())
         # Show programs we can't select (streaming, unknown ids) while they're active.
         if (current := self.source) is not None and current not in sources:
             sources.append(current)
@@ -144,7 +149,7 @@ class PhonakMediaPlayer(CoordinatorEntity[PhonakCoordinator], MediaPlayerEntity)
         self.coordinator.queue(Command(ACTION_MUTE, list(SIDES), mute), update)
 
     async def async_select_source(self, source: str) -> None:
-        if (program := BY_NAME.get(source)) is None:
+        if (program := {name: pid for pid, name in self._programs.items()}.get(source)) is None:
             raise HomeAssistantError(f"{source} can't be selected; the hearing aid enters it itself")
 
         def update(aid: AidState) -> None:

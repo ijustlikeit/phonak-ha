@@ -65,6 +65,10 @@ class AidSession(private val link: GattLink, private val scope: CoroutineScope) 
         private set
     lateinit var identity: P.Identity
         private set
+    var profile: DeviceProfile = DeviceProfile.DEFAULT
+        private set
+    private var modelName: String? = null
+    private var modelCode: String? = null
 
     /**
      * Android hands every app on the link the aid's notifications. When myPhonak
@@ -139,11 +143,27 @@ class AidSession(private val link: GattLink, private val scope: CoroutineScope) 
             throw AidException("Hearing aid refused the session (status ${identify.first})")
         }
         identity = P.parseIdentity(identify.second)
+        // Select the profile from the DIS Model Number once per session.
+        if (link.characteristic(P.DIS_MODEL) != null) {
+            try {
+                modelName = String(link.read(P.DIS_MODEL), Charsets.UTF_8).trim('\u0000', ' ')
+            } catch (e: AidException) {
+                Log.d(TAG, "Reading model failed: " + e.message)
+            }
+        }
+        modelCode = DeviceProfile.parseModelCode(modelName)
+        profile = DeviceProfile.forModelCode(modelCode)
         // Like myPhonak, subscribe to the aid's change events. Without it the aid
         // accepted only the first change of a session and answered every later
         // one with status 1 (reported 2026-12-18); myPhonak, subscribed, made
         // seven changes in one session without a single rejection.
-        val (subscribe) = request(listOf(P.OP_SUBSCRIBE to P.subscribePayload(P.SUBSCRIBED_PARAMS)))
+        if (profile.initialSubscription.isNotEmpty()) {
+            request(listOf(P.OP_SUBSCRIBE to P.subscribePayload(profile.initialSubscription)))
+        }
+        if (profile.initialRead.isNotEmpty()) {
+            request(listOf(P.OP_READ to profile.initialRead.fold(ByteArray(0)) { a, p -> a + P.u16(p) }))
+        }
+        val (subscribe) = request(listOf(P.OP_SUBSCRIBE to P.subscribePayload(profile.subscription)))
         if (subscribe.first != P.STATUS_OK) Log.w(TAG, "Subscribe refused (status ${subscribe.first})")
         alive = true
         keepalive = scope.launch { keepAlive() }
@@ -204,7 +224,10 @@ class AidSession(private val link: GattLink, private val scope: CoroutineScope) 
             .put("address", link.device.address)
             .put("serial", identity.serial)
             .put("side", if (identity.side == P.SIDE_RIGHT) "right" else "left")
-        for ((key, uuid) in listOf("manufacturer" to P.DIS_MANUFACTURER, "model" to P.DIS_MODEL,
+        aid.put("model_profile", profile.id)
+        modelName?.let { aid.put("model", it) }
+        modelCode?.let { aid.put("model_code", it) }
+        for ((key, uuid) in listOf("manufacturer" to P.DIS_MANUFACTURER,
                 "firmware" to P.DIS_FIRMWARE)) {
             if (link.characteristic(uuid) == null) continue
             try {
@@ -212,6 +235,18 @@ class AidSession(private val link: GattLink, private val scope: CoroutineScope) 
             } catch (e: AidException) {
                 Log.d(TAG, "Reading $key failed: ${e.message}")
             }
+        }
+
+        if (profile.readStrategy == ReadStrategy.GROUPED) {
+            // This grouped reply is interpreted as one byte per parameter.
+            val params = profile.groupedRead
+            val (reply) = request(listOf(P.OP_READ to params.fold(ByteArray(0)) { a, p -> a + P.u16(p) }))
+            if (reply.first != P.STATUS_OK || reply.second.size < 3)
+                throw AidException("Terra parameter read rejected (status ${reply.first})")
+            aid.put("program", P.u8(reply.second, 0))
+            aid.put("volume", P.signed(P.u8(reply.second, 1)))
+            aid.put("muted", P.u8(reply.second, 2) != 0)
+            return aid
         }
 
         val params = listOf(P.PARAM_BATTERY, P.PARAM_PROGRAM, P.PARAM_VOLUME, P.PARAM_MUTED,
@@ -253,6 +288,8 @@ class AidSession(private val link: GattLink, private val scope: CoroutineScope) 
 
     /** Carry out one Home Assistant command on this aid. */
     suspend fun run(command: Command) {
+        if (profile.supportedActions?.contains(command.action) == false)
+            throw AidException("This action has not been verified for this model")
         when (command.action) {
             "refresh" -> Unit // the read after the commands does it
             "volume" -> {
@@ -265,10 +302,15 @@ class AidSession(private val link: GattLink, private val scope: CoroutineScope) 
             }
             "program" -> {
                 val program = (command.value as? Number)?.toInt() ?: throw AidException("No program given")
-                val (counterReply) = request(listOf(P.OP_READ to P.readPayload(P.PARAM_CHANGE_COUNTER)))
-                val counter = if (counterReply.first == P.STATUS_OK && counterReply.second.size >= 2)
-                    P.le16(counterReply.second, 0) else 0
-                for (batch in P.programWrites(program, counter)) write(batch)
+                val counter = if (profile.skipAutomaticCounter && program == P.PROGRAM_AUTOMATIC) null else {
+                    val params = profile.counterRead.fold(ByteArray(0)) { a, p -> a + P.u16(p) }
+                    val (reply) = request(listOf(P.OP_READ to params))
+                    if (profile.programFormat == ProgramFormat.COMPACT_SLOT &&
+                        (reply.first != P.STATUS_OK || reply.second.size < 2))
+                        throw AidException("Could not read change counter")
+                    if (reply.first == P.STATUS_OK && reply.second.size >= 2) P.le16(reply.second, 0) else 0
+                }
+                for (batch in P.programWrites(program, counter, profile.programFormat)) write(batch)
             }
             "mute" -> {
                 val audible = if (flag(command)) 0 else 1

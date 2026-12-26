@@ -34,6 +34,16 @@ PROGRAM_NAMES = {
     PROGRAM_STREAMING: "Bluetooth streaming & Mic",
 }
 
+# Terra+ program IDs observed when selecting programs in myPhonak.
+TERRA_PROGRAM_NAMES = {
+    0x00: "Automatic",
+    0x1C: "Program 0x1c",
+    0x1D: "Program 0x1d",
+    0x1E: "Program 0x1e",
+    0x1F: "Program 0x1f",
+    0x20: "Program 0x20",
+}
+
 # 0 is the fitted default (the middle of the myPhonak slider). Limited to what
 # myPhonak itself was seen sending (-3..+2): the aid's real range hasn't been
 # probed, and a too-loud setting is a hearing risk. The phone app clamps to the
